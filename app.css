@@ -212,13 +212,13 @@ body.table-mode .game .actions button {
 @media (max-width:759px){.entry-grid{grid-template-columns:1fr}.entry-menu .deco{height:65px}.entry-menu .deco .card{width:44px}.welcome.entry-menu{max-width:520px;gap:12px}.entry-choice{gap:10px}.entry-choice h3{font-size:20px}.entry-choice .amona-entry{font-size:29px}}
 
 /* V14 — Puntuazio nabarmenak eta eskualdiaren emaitza handitua. */
-.game .playerbar .player-score {
+.game .playerbar span.player-score {
   display:inline-flex;align-items:center;justify-content:center;min-height:32px;
   padding:4px 11px;border:1px solid #e6d3a6;border-radius:9px;
   font:800 clamp(18px,2.1vw,27px)/1.15 system-ui,sans-serif;
   color:#183e29;background:#f6dfa0;white-space:nowrap;
 }
-.game .seat.active .playerbar .player-score,.game .self.active .playerbar .player-score {
+.game .seat.active .playerbar span.player-score,.game .self.active .playerbar span.player-score {
   color:#fff9dd;background:#194b2f;border-color:#194b2f;
 }
 #result {
