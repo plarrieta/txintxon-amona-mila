@@ -18,12 +18,15 @@
         "requests": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
-            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('host').exists() && (newData.exists() === false || (root.child('rooms').child($code).child('meta/phase').val() === 'lobby' && !root.child('rooms').child($code).child('members').child($uid).exists()))",
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('host').exists() && (newData.exists() === false || (!root.child('rooms').child($code).child('members').child($uid).exists() && (root.child('rooms').child($code).child('meta/phase').val() === 'lobby' || newData.child('spectator').val() === true)))",
             ".validate": "newData.hasChildren(['name','at']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 24 && newData.child('at').isNumber()",
             "name": {},
             "at": {},
             "$other": {
               ".validate": false
+            },
+            "spectator": {
+              ".validate": "newData.val() === true"
             }
           }
         },

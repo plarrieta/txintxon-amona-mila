@@ -259,3 +259,11 @@ body.table-mode .game .actions button {
 #result .result-actions #next {min-height:clamp(54px,8dvh,72px);font:800 clamp(20px,2.4vw,30px)/1.15 system-ui,sans-serif;flex:1 1 100%;}
 #result .result-actions #resultWaiting {width:100%;margin:0;padding:12px 4px;text-align:center;color:#fff0bf;font:700 clamp(17px,2vw,24px)/1.3 system-ui,sans-serif;}
 #result .result-actions #resultExit {flex:1 1 100%;}
+
+/* V19 – Ikusleak. */
+.entry-choice .spectate-btn{min-height:58px;background:#315c4d;color:#fff4d5;border:2px solid #d5b874;font:800 clamp(18px,2vw,24px)/1.15 system-ui,sans-serif;}
+.entry-choice .spectator-help{margin:0;text-align:center;font-size:15px;line-height:1.35;}
+.spectator-list{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:6px 8px;border:1px solid #bca57555;border-radius:10px;background:#123329;font:600 14px system-ui,sans-serif;}
+.spectator-list>strong{color:#f6dfa0;}.spectator-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 6px;background:#275343;border-radius:8px;overflow-wrap:anywhere;}
+.admission-list{border:1px solid #d5b874;border-radius:10px;padding:6px 12px;background:#163b31;}.admission-list .rosteritem{gap:8px;flex-wrap:wrap;}.admission-list button{min-height:42px;font-weight:800;}
+.game .self.watching{background:#103328;border:1px solid #bca57555;}
