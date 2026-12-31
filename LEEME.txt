@@ -1,4 +1,4 @@
-TXINTXON AMONA MILA · V01
+TXINTXON AMONA MILA · V02
 ========================
 Prototipo independiente. No modifica Txintxon ni Jokoen Txokoa.
 
@@ -8,7 +8,9 @@ ESTADO
 - Código de ocho caracteres, anfitrión, admisión, manos privadas y sincronización Firebase implementados.
 - Grabación al mantener pulsado, indicador de voz remoto y envío de un clip al soltar (15 s máx.).
 - Prueba real entre dispositivos y reglas de Firebase pendientes de configuración y verificación.
-- El anfitrión debe mantener abierta su página. No hay migración automática del anfitrión.
+- Dos modalidades: Sortu eta jokatu (anfitrión jugador) y Sortu bakarrik (organizador sin jugar).
+- En Sortu bakarrik, se admiten 2–4 jugadores conectados. Al iniciar, el control se transfiere al primer familiar admitido y el organizador puede cerrar la aplicación.
+- El nuevo anfitrión debe mantener abierta su página. No hay migración automática si ese jugador se desconecta.
 - Los audios no son cifrado de extremo a extremo. Se utiliza una sola grabación temporal por jugador; se
   intenta eliminar después de 60 s o al desconectarse. Cerrar la sala elimina todos sus datos.
 - Si el navegador bloquea reproducción automática, pulsar Soinua aktibatu o Entzun mezua.
