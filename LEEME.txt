@@ -1,0 +1,40 @@
+TXINTXON AMONA MILA · V01
+========================
+Prototipo independiente. No modifica Txintxon ni Jokoen Txokoa.
+
+ESTADO
+- Motor de partida 2–4 jugadores; baraja real de 48 + 2 comodines, reglas acordadas.
+- Prueba local por turnos en una pantalla, sin conexión ni voz.
+- Código de ocho caracteres, anfitrión, admisión, manos privadas y sincronización Firebase implementados.
+- Grabación al mantener pulsado, indicador de voz remoto y envío de un clip al soltar (15 s máx.).
+- Prueba real entre dispositivos y reglas de Firebase pendientes de configuración y verificación.
+- El anfitrión debe mantener abierta su página. No hay migración automática del anfitrión.
+- Los audios no son cifrado de extremo a extremo. Se utiliza una sola grabación temporal por jugador; se
+  intenta eliminar después de 60 s o al desconectarse. Cerrar la sala elimina todos sus datos.
+- Si el navegador bloquea reproducción automática, pulsar Soinua aktibatu o Entzun mezua.
+- En empate si todos llegan a 100 a la vez, gana el menor marcador (empate compartido si coincide).
+- Se permite chinchón con comodines (como el juego individual).
+- Los jugadores eliminados pueden seguir observando y hablando.
+- No se ha comprobado el funcionamiento en Safari/iPad real; es parte de la prueba de integración.
+
+PUESTA EN MARCHA
+1. Crear repo nuevo, público, txintxon-amona-mila en GitHub. NO usar los repos anteriores.
+2. Crear proyecto independiente en https://console.firebase.google.com/ (plan Spark, sin activar facturación).
+3. Añadir una aplicación web en ese proyecto, activar Authentication > método de acceso > Anónimo.
+4. Crear Realtime Database en modo bloqueado; seleccionar la región que se prefiera.
+5. Copiar las reglas contenidas en database.rules.json en la pestaña Rules/Reglas de Realtime Database.
+   Publicar y probar reglas antes de invitar familiares.
+6. Rellenar firebase-config.js con la configuración del SDK web (incluida databaseURL).
+   No introducir claves privadas, tokens de acceso ni JSON de cuenta de servicio.
+7. Añadir el dominio plarrieta.github.io a los dominios autorizados de Firebase Authentication si es necesario.
+8. Subir los archivos descomprimidos a la raíz del repo. Activar Pages, main / (root).
+9. Abrir la URL de Pages con HTTPS. Crear partida y probar desde 2, 3 y 4 navegadores/dispositivos.
+   Probar permisos de micrófono, color del indicador y reproducción real antes de compartir.
+10. No cambiar las reglas de otro proyecto ni activar el modo de prueba público.
+
+La configuración pública del SDK no es una credencial privada; lo que protege los datos son las reglas
+de acceso. El anfitrión tiene acceso al estado completo de la partida; los invitados solo reciben su mano.
+Un proyecto gratuito tiene cuotas; no se garantiza gratuidad si se cambia de plan o se superan las cuotas.
+
+Archivos: index.html, cards.css (fotos originales incorporadas), app.css, engine.js,
+app.js, firebase-config.js y database.rules.json.
