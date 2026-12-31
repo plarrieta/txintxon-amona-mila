@@ -195,7 +195,7 @@ function render(){
  $('discard').innerHTML=pub.pile!=null?cardHTML(cards[pub.pile],true):'<button class="card empty" disabled></button>';const d=$('discard').firstElementChild;d.disabled=!draw||pub.pile==null;d.draggable=false;d.onclick=()=>move('pile');
  $('deck').disabled=!draw||(pub.deckCount===0&&pub.pile==null);$('decklabel').textContent='Pila · '+pub.deckCount;$('throw').disabled=!can;$('close').disabled=!can||analyze(hand.filter(x=>x!==selected).map(x=>cards[x])).cost>5;$('sort').disabled=pub.phase==='ended';$('mic').disabled=local;
  $('status').textContent=pub.phase==='ended'?'Eskualdia amaitu da.':!active.includes(uid)?'Kanporatuta zaude.':!mine?nameOf(pub.turn)+'(r)en txanda':waiting?'Itxaron…':moveError||(!synced?'Kartak eguneratzen…':draw?'Zure txanda. Hartu karta bat.':'Aukeratu karta eta sakatu Baztertu edo Itxi.');
- updateIndicators();if(pub.phase==='ended'&&pub.result&&resultRev!==pub.rev){resultRev=pub.rev;renderResult();}
+ updateIndicators();if(pub.phase==='ended'&&pub.result){if(resultRev!==pub.rev){resultRev=pub.rev;renderResult();}else updateResultActions();}
 }
 function renderResult(){
  const r=pub.result,w=arr(pub.winners);
@@ -205,9 +205,17 @@ function renderResult(){
   return '<section class="resultline"><div class="result-player"><strong>'+escape(nameOf(id))+'</strong><div class="result-points"><span class="round-points">Eskualdia: '+(delta>0?'+':'')+delta+' p.</span><span class="total-points">Guztira: '+total+' p.</span></div></div><div class="hand mini">'+arr(p.groups).map(g=>group(g)).join('')+group(p.left,'leftover','Lotu gabe')+group(p.added,'added','Erantsitako kartak')+'</div></section>';
  }).join('');
  $('resultbody').innerHTML='<h2>'+(r.chin?'TXINTXONA!':w.length?'Partida amaitu da':'Eskualdia amaitu da')+'</h2><p class="result-summary">'+escape(nameOf(r.closer))+'(e)k itxi du.'+(w.length?' Irabazlea: '+w.map(x=>escape(nameOf(x))).join(', '):'')+'</p><div class="result-players">'+resultRows+'</div>';
- $('next').hidden=!local&&uid!==host;$('next').textContent=w.length?'Partida berria':'Hurrengo eskualdia';if(!$('result').open)$('result').showModal();
+ updateResultActions();if(!$('result').open)$('result').showModal();
 }
-$('hideResult').onclick=()=>$('result').close();$('round').onclick=()=>{if(pub?.phase==='ended')renderResult();};$('next').onclick=async()=>{if(!state||(!local&&uid!==host))return;$('result').close();if(arr(state.winners).length){const oldRev=state.rev;state=beginMatch(state.ids);state.rev=oldRev+1;}else state=beginRound(state);if(local)syncDemo();else await publish();};
+function updateResultActions(){
+ const finished=arr(pub.winners).length>0,canStart=local||uid===host;
+ $('next').hidden=!canStart;
+ $('next').textContent=finished?'Partida berria':'Hurrengo eskualdia';
+ $('resultWaiting').hidden=canStart||finished;
+ $('resultWaiting').textContent='Antolatzailearen zain…';
+ $('resultExit').hidden=!finished;
+}
+$('resultExit').onclick=leave;$('round').onclick=()=>{if(pub?.phase==='ended')renderResult();};$('next').onclick=async()=>{if(!state||(!local&&uid!==host))return;$('result').close();if(arr(state.winners).length){const oldRev=state.rev;state=beginMatch(state.ids);state.rev=oldRev+1;}else state=beginRound(state);if(local)syncDemo();else await publish();};
 async function move(kind){
  if(!pub||pub.turn!==uid||waiting||(!local&&handRev!==pub.rev))return;const m={kind,card:selected??-1,rev:pub.rev,token:crypto.randomUUID()};
  if(local){if(gameMove(state,uid,m)){selected=null;syncDemo();}return;}

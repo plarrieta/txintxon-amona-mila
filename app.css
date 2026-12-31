@@ -254,3 +254,8 @@ body.table-mode .game .actions button {
 .game #hand .card.drag-source {opacity:.35;cursor:grabbing;}
 .game #hand .card.drag-target {outline:4px solid #fff3a6;outline-offset:1px;box-shadow:0 0 15px #ffda64;}
 .card.hand-drag-ghost {position:fixed!important;z-index:10000;pointer-events:none!important;margin:0!important;transform:none!important;opacity:.97;box-shadow:0 8px 22px #000b,0 0 0 3px #f4d57d;cursor:grabbing;}
+
+/* V18 — Eskualdiaren amaierako aukera bakarra, irakurgarriagoa. */
+#result .result-actions #next {min-height:clamp(54px,8dvh,72px);font:800 clamp(20px,2.4vw,30px)/1.15 system-ui,sans-serif;flex:1 1 100%;}
+#result .result-actions #resultWaiting {width:100%;margin:0;padding:12px 4px;text-align:center;color:#fff0bf;font:700 clamp(17px,2vw,24px)/1.3 system-ui,sans-serif;}
+#result .result-actions #resultExit {flex:1 1 100%;}
