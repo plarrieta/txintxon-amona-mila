@@ -210,3 +210,41 @@ body.table-mode .game .actions button {
 .entry-status{margin:0;text-align:center;font-size:15px;min-height:1.6em}
 @media (min-width:760px){.entry-menu .deco{height:92px}.entry-menu .deco .card{width:56px}}
 @media (max-width:759px){.entry-grid{grid-template-columns:1fr}.entry-menu .deco{height:65px}.entry-menu .deco .card{width:44px}.welcome.entry-menu{max-width:520px;gap:12px}.entry-choice{gap:10px}.entry-choice h3{font-size:20px}.entry-choice .amona-entry{font-size:29px}}
+
+/* V14 — Puntuazio nabarmenak eta eskualdiaren emaitza handitua. */
+.game .playerbar .player-score {
+  display:inline-flex;align-items:center;justify-content:center;min-height:32px;
+  padding:4px 11px;border:1px solid #e6d3a6;border-radius:9px;
+  font:800 clamp(18px,2.1vw,27px)/1.15 system-ui,sans-serif;
+  color:#183e29;background:#f6dfa0;white-space:nowrap;
+}
+.game .seat.active .playerbar .player-score,.game .self.active .playerbar .player-score {
+  color:#fff9dd;background:#194b2f;border-color:#194b2f;
+}
+#result {
+  --result-card:clamp(58px,8vw,112px);
+  width:min(1220px,96vw);max-width:96vw;
+  max-height:94dvh;padding:clamp(12px,2vw,24px);
+  overflow:auto;overscroll-behavior:contain;
+}
+#result h2 {font-size:clamp(26px,3vw,40px);margin:0 0 6px}
+#result .result-summary {font:600 clamp(17px,1.8vw,23px)/1.35 system-ui,sans-serif;margin:0 0 12px;color:#f5e5bb}
+#result .result-players {display:grid;gap:12px}
+#result .resultline {margin:0;border:1px solid #c9b57b77;border-radius:12px;padding:clamp(8px,1vw,14px);background:#103328}
+#result .result-player {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+#result .result-player>strong {font:800 clamp(20px,2.4vw,30px)/1.12 system-ui,sans-serif;overflow-wrap:anywhere;max-width:100%;color:#fff3cb}
+#result .result-points {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:700 clamp(15px,1.7vw,22px)/1.2 system-ui,sans-serif}
+#result .round-points {padding:5px 8px;border:1px solid #bca575;border-radius:7px;color:#fff4d5}
+#result .total-points {padding:5px 10px;background:#f6dfa0;border-radius:7px;color:#173c26}
+#result .resultline .hand {display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;gap:7px;min-height:0}
+#result .resultline .group {display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px;margin:0;max-width:100%;border:2px solid #c9b57b;background:#154333;border-radius:8px}
+#result .resultline .group.leftover {border-color:#e48c78;background:#4b3029}
+#result .resultline .group.added {border-color:#9fcbd0;background:#20434a}
+#result .resultline .card {width:var(--result-card);aspect-ratio:.68;flex:none}
+#result .result-actions {position:sticky;bottom:-1px;display:flex;flex-wrap:wrap;justify-content:center;gap:9px;padding:12px 0 0;margin-top:8px;background:#163b31}
+#result .result-actions button {min-height:48px;flex:1 1 190px;font:800 clamp(16px,1.8vw,22px)/1.15 system-ui,sans-serif}
+@media (max-width:600px) and (orientation:portrait){
+  #result{--result-card:clamp(62px,17vw,84px)}
+  #result .resultline .group{padding:4px;gap:3px}
+  #result .result-actions button{flex:1 1 130px}
+}
