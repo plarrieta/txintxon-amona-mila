@@ -248,3 +248,9 @@ body.table-mode .game .actions button {
   #result .resultline .group{padding:4px;gap:3px}
   #result .result-actions button{flex:1 1 130px}
 }
+
+/* V17 — Kartak hatzaz edo saguarekin mugitu. */
+.game #hand .card {touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;}
+.game #hand .card.drag-source {opacity:.35;cursor:grabbing;}
+.game #hand .card.drag-target {outline:4px solid #fff3a6;outline-offset:1px;box-shadow:0 0 15px #ffda64;}
+.card.hand-drag-ghost {position:fixed!important;z-index:10000;pointer-events:none!important;margin:0!important;transform:none!important;opacity:.97;box-shadow:0 8px 22px #000b,0 0 0 3px #f4d57d;cursor:grabbing;}

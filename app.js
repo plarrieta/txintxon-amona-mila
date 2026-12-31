@@ -8,6 +8,7 @@ let api,db,auth,uid,realUid,room='',host='',members={},pub=null,hand=[],selected
 let hostUnsubs=[],hostEpoch=0,starting=false,accepting=false,handingOff=false;
 let pendingMoves={},scheduledMoves=new Set(),moveTimer,moveError='';
 let soundCtx,activeSource,currentAudio,soundGeneration=0,unlocking=false;
+let handGesture=null,renderedHandKey='',suppressHandClick=false;
 
 const refAt=p=>api.ref(db,'rooms/'+room+(p?'/'+p:''));
 const listen=(path,cb)=>unsubs.push(api.onValue(refAt(path),s=>cb(s.val()),e=>notice(e.message)));
@@ -15,7 +16,7 @@ const setAt=(p,v)=>api.set(refAt(p),v);
 const updateAt=v=>api.update(refAt(''),v);
 const detachHost=()=>{hostEpoch++;hostUnsubs.forEach(f=>f());hostUnsubs=[];state=null;pendingMoves={};scheduledMoves.clear();hostQueue=Promise.resolve();};
 const clearEntryCode=()=>{ $('code').value=''; $('resume').hidden=true; const u=new URL(location.href); if(u.searchParams.has('kodea')){u.searchParams.delete('kodea'); history.replaceState(history.state,'',u.href);} };
-const clean=()=>{clearEntryCode();detachHost();starting=false;accepting=false;handingOff=false;unsubs.forEach(f=>f());unsubs=[];stopVoice();room='';members={};pub=null;hand=[];state=null;host='';selected=null;resultRev=-1;waiting=false;rev=-1;handRev=-1;talks={};present={};voiceQueue=[];lastClips={};clearTimeout(moveTimer);moveError='';stopPlayback();};
+const clean=()=>{cancelHandDrag();renderedHandKey='';clearEntryCode();detachHost();starting=false;accepting=false;handingOff=false;unsubs.forEach(f=>f());unsubs=[];stopVoice();room='';members={};pub=null;hand=[];state=null;host='';selected=null;resultRev=-1;waiting=false;rev=-1;handRev=-1;talks={};present={};voiceQueue=[];lastClips={};clearTimeout(moveTimer);moveError='';stopPlayback();};
 const show=id=>{for(const x of ['entry','lobby','game'])$(x).hidden=x!==id;document.body.classList.toggle('playing',id==='game')};
 const notice=t=>{ $('entryStatus').textContent=t;$('lobbyStatus').textContent=t;$('voiceStatus').textContent=t; };
 const myName=(field='name')=>($(field).value.trim().slice(0,24));
@@ -188,7 +189,9 @@ function render(){
  const active=arr(pub.active),mine=pub.turn===uid&&pub.phase!=='ended',synced=local||handRev===pub.rev,draw=mine&&synced&&pub.phase==='draw'&&!waiting,can=mine&&synced&&pub.phase==='discard'&&selected!==null&&!waiting&&hand.includes(selected);
  $('round').textContent=pub.round+'. eskualdia';$('selfname').textContent=nameOf(uid);$('selfscore').textContent=(pub.score?.[uid]??0)+' p.';$('selfbar').parentElement.classList.toggle('active',mine);
  $('opponents').innerHTML=Object.keys(members).filter(id=>id!==uid).map(id=>'<div class="seat '+(pub.turn===id&&pub.phase!=='ended'?'active':'')+'"><div class="playerbar"><strong>'+escape(nameOf(id))+'</strong><span class="player-score">'+(pub.score?.[id]??0)+' p.</span><span class="mic remote" data-mic="'+escape(id)+'" aria-label="Mikrofonoa">🎙</span>'+(local||present[id]?'':'<span>○</span>')+'</div><div class="hand">'+Array.from({length:pub.counts?.[id]||0},()=>'<div class="card back"></div>').join('')+'</div>'+(!active.includes(id)&&pub.phase!=='ended'?'<p class="meta">Kanporatuta</p>':'')+'</div>').join('');
- $('hand').innerHTML=hand.map(x=>cardHTML(cards[x],true,selected===x)).join('');
+ const handKey=JSON.stringify([uid,hand,selected]);
+ if(pub.phase==='ended')cancelHandDrag();
+ if(handKey!==renderedHandKey){cancelHandDrag();$('hand').innerHTML=hand.map(x=>cardHTML(cards[x],true,selected===x)).join('');for(const card of $('hand').children)card.draggable=false;renderedHandKey=handKey;}
  $('discard').innerHTML=pub.pile!=null?cardHTML(cards[pub.pile],true):'<button class="card empty" disabled></button>';const d=$('discard').firstElementChild;d.disabled=!draw||pub.pile==null;d.draggable=false;d.onclick=()=>move('pile');
  $('deck').disabled=!draw||(pub.deckCount===0&&pub.pile==null);$('decklabel').textContent='Pila · '+pub.deckCount;$('throw').disabled=!can;$('close').disabled=!can||analyze(hand.filter(x=>x!==selected).map(x=>cards[x])).cost>5;$('sort').disabled=pub.phase==='ended';$('mic').disabled=local;
  $('status').textContent=pub.phase==='ended'?'Eskualdia amaitu da.':!active.includes(uid)?'Kanporatuta zaude.':!mine?nameOf(pub.turn)+'(r)en txanda':waiting?'Itxaron…':moveError||(!synced?'Kartak eguneratzen…':draw?'Zure txanda. Hartu karta bat.':'Aukeratu karta eta sakatu Baztertu edo Itxi.');
@@ -219,9 +222,64 @@ async function move(kind){
  }catch(e){showMoveError(e);}
 
 }
-$('deck').onclick=()=>move('deck');$('throw').onclick=()=>move('discard');$('close').onclick=()=>move('close');$('sort').onclick=()=>{hand.sort((a,b)=>a-b);selected=null;render();};
-$('hand').onclick=e=>{const target=e.target.closest('[data-id]');if(!target)return;const id=+target.dataset.id;if(selected===id)selected=null;else if(selected!==null&&pub.phase==='draw'){const i=hand.indexOf(selected),j=hand.indexOf(id);hand.splice(j,0,hand.splice(i,1)[0]);}else selected=id;render();};
-let drag=null;$('hand').ondragstart=e=>{const el=e.target.closest('[data-id]');if(el){drag=+el.dataset.id;e.dataTransfer.setData('text/plain',String(drag));}};$('hand').ondragover=e=>e.preventDefault();$('hand').ondrop=e=>{e.preventDefault();const el=e.target.closest('[data-id]');if(el&&drag!==null){const i=hand.indexOf(drag),j=hand.indexOf(+el.dataset.id);if(i>=0&&j>=0)hand.splice(j,0,hand.splice(i,1)[0]);selected=null;render();}drag=null;};
+$('deck').onclick=()=>move('deck');$('throw').onclick=()=>move('discard');$('close').onclick=()=>move('close');$('sort').onclick=()=>{cancelHandDrag();hand.sort((a,b)=>a-b);selected=null;render();};
+$('hand').onclick=e=>{if(suppressHandClick&&e.detail!==0){suppressHandClick=false;return;}suppressHandClick=false;const target=e.target.closest('[data-id]');if(!target)return;const id=+target.dataset.id;if(selected===id)selected=null;else if(selected!==null&&pub.phase==='draw'){const i=hand.indexOf(selected),j=hand.indexOf(id);hand.splice(j,0,hand.splice(i,1)[0]);}else selected=id;render();};
+// Pointer events: the same gesture works with touch, pen and mouse.
+const handEl=$('hand');
+function cancelHandDrag(){
+ const g=handGesture;if(!g)return;
+ handGesture=null;
+ if(g.moved)suppressHandClick=true;
+ g.ghost?.remove();g.source.classList.remove('drag-source');g.target?.classList.remove('drag-target');
+ if(g.source.hasPointerCapture?.(g.pointer))g.source.releasePointerCapture(g.pointer);
+}
+function handDropTarget(x,y){
+ const bounds=handEl.getBoundingClientRect();
+ if(x<bounds.left-18||x>bounds.right+18||y<bounds.top-26||y>bounds.bottom+26)return null;
+ let nearest=null,best=Infinity;
+ for(const el of handEl.querySelectorAll('[data-id]')){
+  const r=el.getBoundingClientRect(),dx=(x-(r.left+r.width/2))/Math.max(r.width,1),dy=(y-(r.top+r.height/2))/Math.max(r.height,1),distance=dx*dx+dy*dy*2;
+  if(distance<best){best=distance;nearest=el;}
+ }
+ return nearest;
+}
+function updateHandDrag(e){
+ const g=handGesture;if(!g||e.pointerId!==g.pointer)return;
+ if(!g.moved){
+  if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)return;
+  g.moved=true;suppressHandClick=true;
+  const r=g.source.getBoundingClientRect();
+  g.ghost=g.source.cloneNode(true);g.ghost.classList.remove('selected');g.ghost.classList.add('hand-drag-ghost');g.ghost.removeAttribute('data-id');g.ghost.draggable=false;g.ghost.tabIndex=-1;g.ghost.setAttribute('aria-hidden','true');
+  Object.assign(g.ghost.style,{width:r.width+'px',height:r.height+'px'});document.body.appendChild(g.ghost);
+  g.source.classList.add('drag-source');
+ }
+ if(e.cancelable)e.preventDefault();
+ g.ghost.style.left=(e.clientX-g.offsetX)+'px';g.ghost.style.top=(e.clientY-g.offsetY)+'px';
+ const target=handDropTarget(e.clientX,e.clientY);
+ if(target!==g.target){g.target?.classList.remove('drag-target');g.target=target;if(target&&target!==g.source)target.classList.add('drag-target');}
+}
+handEl.addEventListener('pointerdown',e=>{
+ if(handGesture||!e.isPrimary||e.button!==0||!pub||pub.phase==='ended')return;
+ const source=e.target.closest('[data-id]');if(!source)return;
+ suppressHandClick=false;
+ const r=source.getBoundingClientRect();
+ handGesture={pointer:e.pointerId,source,id:+source.dataset.id,x:e.clientX,y:e.clientY,offsetX:e.clientX-r.left,offsetY:e.clientY-r.top,moved:false,target:null,ghost:null};
+ source.setPointerCapture(e.pointerId);
+});
+handEl.addEventListener('pointermove',updateHandDrag);
+handEl.addEventListener('pointerup',e=>{
+ const g=handGesture;if(!g||e.pointerId!==g.pointer)return;
+ if(!g.moved){cancelHandDrag();return;}
+ updateHandDrag(e);
+ const i=hand.indexOf(g.id),j=g.target?hand.indexOf(+g.target.dataset.id):-1;
+ cancelHandDrag();
+ if(i>=0&&j>=0&&i!==j&&pub?.phase!=='ended'){hand.splice(j,0,hand.splice(i,1)[0]);selected=null;render();}
+});
+handEl.addEventListener('pointercancel',e=>{if(handGesture?.pointer===e.pointerId)cancelHandDrag();});
+handEl.addEventListener('lostpointercapture',e=>{if(handGesture?.pointer===e.pointerId)cancelHandDrag();});
+handEl.addEventListener('dragstart',e=>e.preventDefault());
+handEl.addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('blur',cancelHandDrag);
 function syncDemo(){pub=publicState(state);if(state.turn)uid=state.turn;hand=(state.hands[uid]||[]).slice();selected=null;render();}
 $('demo').hidden=!testSession;$('demo').onclick=()=>{const n=Number(prompt('Zenbat jokalari? (2–4)','4'));if(![2,3,4].includes(n))return;local=true;members=Object.fromEntries(Array.from({length:n},(_,i)=>['demo'+i,{name:'Jokalaria '+(i+1),joined:i}]));host='demo0';uid=host;state=beginMatch(Object.keys(members));$('gamecode').textContent='TOKIKO PROBA';$('audioEnable').disabled=true;$('mute').disabled=true;show('game');syncDemo();};
 function updateIndicators(){for(const el of document.querySelectorAll('[data-mic]'))el.classList.toggle('speaking',!!talks[el.dataset.mic]&&Date.now()-talks[el.dataset.mic]<20000);$('mic').classList.toggle('speaking',recording);}
