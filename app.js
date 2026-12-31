@@ -18,7 +18,7 @@ const clearEntryCode=()=>{ $('code').value=''; $('resume').hidden=true; const u=
 const clean=()=>{clearEntryCode();detachHost();starting=false;accepting=false;handingOff=false;unsubs.forEach(f=>f());unsubs=[];stopVoice();room='';members={};pub=null;hand=[];state=null;host='';selected=null;resultRev=-1;waiting=false;rev=-1;handRev=-1;talks={};present={};voiceQueue=[];lastClips={};clearTimeout(moveTimer);moveError='';stopPlayback();};
 const show=id=>{for(const x of ['entry','lobby','game'])$(x).hidden=x!==id;document.body.classList.toggle('playing',id==='game')};
 const notice=t=>{ $('entryStatus').textContent=t;$('lobbyStatus').textContent=t;$('voiceStatus').textContent=t; };
-const myName=()=>($('name').value.trim().slice(0,24));
+const myName=(field='name')=>($(field).value.trim().slice(0,24));
 const nameOf=id=>members[id]?.name||'Jokalaria';
 // A 4-digit public PIN maps to an 8-letter key compatible with existing database rules.
 const pinToRoom=pin=>'MILA'+String(pin).replace(/\d/g,d=>'ABCDEFGHIJ'[Number(d)]);
@@ -30,7 +30,7 @@ async function registerFamilyRoom(key){try{await api.set(familyRef(),{room:key,o
 async function clearFamilyRoom(key){try{const ref=familyRef(),v=(await api.get(ref)).val();if(v?.room===key&&v.owner===realUid)await api.runTransaction(ref,p=>p?.room===key&&p.owner===realUid?null:undefined,{applyLocally:false});}catch{}}
 $('sample').innerHTML=[cards[0],cards[23],cards[49]].map(c=>cardHTML(c,false)).join('');
 $('rules').onclick=()=>$('ruleDialog').showModal();$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();
-$('name').value=storage.getItem('mila-name')||'';$('code').value=(new URLSearchParams(location.search).get('kodea')||'').replace(/\D/g,'').slice(0,4);$('code').addEventListener('input',()=>{$('code').value=$('code').value.replace(/\D/g,'').slice(0,4);});
+$('name').value=$('hostName').value=storage.getItem('mila-name')||'';$('code').value=(new URLSearchParams(location.search).get('kodea')||'').replace(/\D/g,'').slice(0,4);$('code').addEventListener('input',()=>{$('code').value=$('code').value.replace(/\D/g,'').slice(0,4);});
 async function connect(){
  if(!firebaseConfig){notice('Lineako konexioa konfiguratu gabe dago. Tokiko proba erabil dezakezu.');return;}
  try{
@@ -40,7 +40,7 @@ async function connect(){
 }
 connect();
 async function doCreate(){
- if(!connected)return notice('Lineako zerbitzua ez dago prest.');const n=myName();if(!n)return notice('Idatzi zure izena.');if(creating)return;
+ if(!connected)return notice('Lineako zerbitzua ez dago prest.');const n=myName('hostName');if(!n){$('hostName').focus();return notice('Idatzi zure izena.');}if(creating)return;
  creating=true;for(const id of ['create','join','resume','demo','amona'])$(id).disabled=true;
  local=false;uid=realUid;storage.setItem('mila-name',n);
  try{
