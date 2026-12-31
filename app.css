@@ -191,3 +191,22 @@ body.table-mode .game .actions button {
   }
   .game .self .playerbar strong {font-size:clamp(20px,3vw,30px);}
 }
+
+/* V13 — Hiru sarrera: jokalariak, antolatzailea, ordenagailua. */
+#entry{padding:14px;min-height:calc(100dvh - 100px)}
+.welcome.entry-menu{width:min(1140px,100%);padding:clamp(14px,2.4vw,30px);gap:16px}
+.entry-menu>h2{font-size:clamp(24px,3vw,34px);margin:0}
+.entry-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.8vw,22px);align-items:stretch}
+.entry-choice{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:clamp(13px,1.6vw,22px);border:1px solid #aa9564;background:#123329;border-radius:16px;min-width:0}
+.entry-choice h3{margin:0 0 6px;font:800 clamp(16px,1.75vw,23px)/1.2 system-ui,sans-serif;text-align:center;color:#fff0bf;overflow-wrap:anywhere}
+.entry-choice label{font-size:16px;color:#f6e8c1;margin-bottom:-6px}
+.entry-choice input{font-size:20px;min-height:54px}
+.entry-choice button:not(.amona-entry),.solo-link{min-height:58px;font:800 clamp(17px,2vw,22px)/1.15 system-ui,sans-serif}
+.entry-choice .amona-entry{font-size:clamp(24px,3vw,34px);width:100%;min-height:80px}
+.entry-choice .separator{font-size:15px}
+.entry-choice .solo-link{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;padding:14px 8px;border:2px solid #e6d3a6;border-radius:10px;color:#233b27;background:#e6cc87;touch-action:manipulation}
+.entry-choice .solo-link:hover{background:#fff0bf}
+.entry-choice .solo-link:focus-visible{outline:3px solid #f4cf67;outline-offset:3px}
+.entry-status{margin:0;text-align:center;font-size:15px;min-height:1.6em}
+@media (min-width:760px){.entry-menu .deco{height:92px}.entry-menu .deco .card{width:56px}}
+@media (max-width:759px){.entry-grid{grid-template-columns:1fr}.entry-menu .deco{height:65px}.entry-menu .deco .card{width:44px}.welcome.entry-menu{max-width:520px;gap:12px}.entry-choice{gap:10px}.entry-choice h3{font-size:20px}.entry-choice .amona-entry{font-size:29px}}
