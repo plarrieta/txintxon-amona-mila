@@ -237,14 +237,24 @@ function render(){
  $('status').textContent=pub.phase==='ended'?'Eskualdia amaitu da.':watching?(nameOf(pub.turn)+'(r)en txanda · Ikuslea'):!active.includes(uid)?'Kanporatuta zaude.':!mine?nameOf(pub.turn)+'(r)en txanda':waiting?'Itxaron…':moveError||(!synced?'Kartak eguneratzen…':draw?'Zure txanda. Hartu karta bat.':'Aukeratu karta eta sakatu Baztertu edo Itxi.');
  updateIndicators();if(pub.phase==='ended'&&pub.result){if(resultRev!==pub.rev){resultRev=pub.rev;renderResult();}else updateResultActions();}
 }
+// Visual ordering only: put wildcards in missing rank positions of a revealed run.
+function resultMeldOrder(entries){
+ const types=meldTypes(entries.map(x=>x.card));
+ if(!types.includes('run')||types.includes('set'))return entries.slice().sort((a,b)=>a.card.s-b.card.s);
+ const natural=entries.filter(x=>x.card.s>=0),jokers=entries.filter(x=>x.card.s<0);
+ const start=Math.max(1,Math.min(...natural.map(x=>x.card.r),12-entries.length+1));
+ return Array.from({length:entries.length},(_,i)=>natural.find(x=>x.card.r===start+i)||jokers.shift());
+}
 function renderResult(){
- const r=pub.result,w=arr(pub.winners);
+ const r=pub.result,w=arr(pub.winners),placements=arr(r.placements);
+ const addedCard=(card,from)=>{const description='Erantsita: '+(from?nameOf(from):'beste jokalaria')+' · '+label(card);return cardHTML(card,false).replace('class="card ','title="'+escape(description)+'" aria-label="'+escape(description)+'" class="card laid-off ');};
+ const meld=(list,owner,index)=>{const received=placements.filter(x=>x.to===owner&&x.group===index);const entries=[...arr(list).map(id=>({card:cards[id]})),...received.map(x=>({card:cards[x.card],from:x.from,added:true}))];return '<div class="group" aria-label="Lotuta">'+resultMeldOrder(entries).map(x=>x.added?addedCard(x.card,x.from):cardHTML(x.card,false)).join('')+'</div>';};
  const group=(list,kind='',title='Lotuta')=>arr(list).length?'<div class="group '+kind+'" aria-label="'+title+'">'+arr(list).map(c=>cardHTML(cards[c],false)).join('')+'</div>':'';
  const resultRows=Object.entries(r.players||{}).sort(([a],[b])=>a===r.closer?-1:b===r.closer?1:0).map(([id,p])=>{
   const delta=Number(p.delta)||0,total=pub.score?.[id]??0;
-  return '<section class="resultline"><div class="result-player"><strong>'+escape(nameOf(id))+'</strong><div class="result-points"><span class="round-points">Eskualdia: '+(delta>0?'+':'')+delta+' p.</span><span class="total-points">Guztira: '+total+' p.</span></div></div><div class="hand mini">'+arr(p.groups).map(g=>group(g)).join('')+group(p.left,'leftover','Lotu gabe')+group(p.added,'added','Erantsitako kartak')+'</div></section>';
+  return '<section class="resultline"><div class="result-player"><strong>'+escape(nameOf(id))+'</strong><div class="result-points"><span class="round-points">Eskualdia: '+(delta>0?'+':'')+delta+' p.</span><span class="total-points">Guztira: '+total+' p.</span></div></div><div class="hand mini">'+arr(p.groups).map((g,i)=>meld(g,id,i)).join('')+group(p.left,'leftover','Lotu gabe')+(!placements.length&&arr(p.added).length?'<div class="group added" aria-label="Erantsitako kartak">'+arr(p.added).map(x=>addedCard(cards[x],id)).join('')+'</div>':'')+'</div></section>';
  }).join('');
- $('resultbody').innerHTML='<h2>'+(r.chin?'TXINTXONA!':w.length?'Partida amaitu da':'Eskualdia amaitu da')+'</h2><p class="result-summary">'+escape(nameOf(r.closer))+'(e)k itxi du.'+(w.length?' Irabazlea: '+w.map(x=>escape(nameOf(x))).join(', '):'')+'</p><div class="result-players">'+resultRows+'</div>';
+ $('resultbody').innerHTML='<h2>'+(r.chin?'TXINTXONA!':w.length?'Partida amaitu da':'Eskualdia amaitu da')+'</h2><p class="result-summary">'+escape(nameOf(r.closer))+'(e)k itxi du.'+(w.length?' Irabazlea: '+w.map(x=>escape(nameOf(x))).join(', '):'')+'</p><div class="result-players">'+resultRows+'</div>'+((placements.length||Object.values(r.players||{}).some(p=>arr(p.added).length))?'<p class="laid-off-legend">Grisez: erantsitako kartak.</p>':'');
  updateResultActions();if(!$('result').open)$('result').showModal();
 }
 function updateResultActions(){

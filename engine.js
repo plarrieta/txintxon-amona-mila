@@ -49,17 +49,17 @@ function gameMove(s,id,m){
  return false;
 }
 function finishRound(s,closer,a){
- const order=[closer,...s.active.filter(x=>x!==closer)],table={},results={};
+ const order=[closer,...s.active.filter(x=>x!==closer)],table={},results={},placements=[];
  for(const id of order){const r=id===closer?a:analyze(s.hands[id].map(x=>cards[x]));table[id]=r.groups.map(g=>g.slice());results[id]={groups:r.groups.map(g=>g.map(c=>c.id)),left:r.left.map(c=>c.id),added:[],delta:id===closer?(r.cost===0?-10:r.cost):r.cost};}
  if(!a.chin){
   for(const id of order.slice(1)){
-   const targets=order.filter(x=>x!==id).flatMap(x=>table[x]);
+   const targetRefs=order.filter(x=>x!==id).flatMap(owner=>table[owner].map((cards,group)=>({owner,group,cards})));const targets=targetRefs.map(x=>x.cards);
    // Keep the initially chosen own melds; append only unmelded cards to other players' melds.
    const r=layoff(results[id].left.map(x=>cards[x]),targets);
    // layoff may detect an alternate own meld among leftovers; include it in the revealed result.
    results[id].groups.push(...r.groups.map(g=>g.map(c=>c.id)));
    table[id].push(...r.groups.map(g=>g.slice()));
-   r.added.forEach((g,i)=>targets[i].push(...g));
+   r.added.forEach((g,i)=>{targets[i].push(...g);for(const card of g)placements.push({from:id,to:targetRefs[i].owner,group:targetRefs[i].group,card:card.id});});
    results[id].left=r.left.map(c=>c.id);results[id].added=r.added.flat().map(c=>c.id);results[id].delta=r.cost;
   }
   for(const id of order)s.score[id]+=results[id].delta;
@@ -67,7 +67,7 @@ function finishRound(s,closer,a){
   if(survivors.length<=1){const min=Math.min(...order.map(x=>s.score[x]));s.winners=survivors.length?survivors:order.filter(x=>s.score[x]===min);}
   s.active=survivors;
  }else{s.winners=[closer];for(const id of order)results[id].delta=0;}
- s.phase='ended';s.result={closer,chin:a.chin,players:results};s.turn=null;
+ s.phase='ended';s.result={closer,chin:a.chin,players:results,placements};s.turn=null;
 }
 function publicState(s){if(!s)return null;return {round:s.round,rev:s.rev,phase:s.phase,turn:s.turn,score:s.score,active:s.active,counts:Object.fromEntries(s.ids.map(id=>[id,s.hands[id]?.length||0])),pile:s.pile.at(-1)??null,deckCount:s.deck.length,result:s.result,winners:s.winners};}
 if(typeof module!=='undefined') module.exports={cards,analyze,layoff,beginMatch,beginRound,gameMove,publicState,finishRound};
