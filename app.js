@@ -1,0 +1,134 @@
+import {firebaseConfig} from './firebase-config.js';
+const $=id=>document.getElementById(id);
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const arr=x=>Array.isArray(x)?x.filter(v=>v!=null):Object.values(x||{});
+let api,db,auth,uid,realUid,room='',host='',members={},pub=null,hand=[],selected=null,rev=-1,handRev=-1,local=false,state=null,waiting=false,unsubs=[],resultRev=-1,hostQueue=Promise.resolve(),connected=false,present={},talks={},lastClips={},voiceQueue=[],playing=false,muted=false,audioReady=false,stream,rec,recording=false,hold=false,voiceTimeout,recordStarted=0;
+const refAt=p=>api.ref(db,'rooms/'+room+(p?'/'+p:''));
+const listen=(path,cb)=>unsubs.push(api.onValue(refAt(path),s=>cb(s.val()),e=>notice(e.message)));
+const setAt=(p,v)=>api.set(refAt(p),v);
+const updateAt=v=>api.update(refAt(''),v);
+const clean=()=>{unsubs.forEach(f=>f());unsubs=[];stopVoice();room='';members={};pub=null;hand=[];state=null;host='';selected=null;resultRev=-1;waiting=false;rev=-1;handRev=-1;talks={};present={};voiceQueue=[];lastClips={};if(currentAudio)currentAudio.pause();playing=false;};
+const show=id=>{for(const x of ['entry','lobby','game'])$(x).hidden=x!==id;document.body.classList.toggle('playing',id==='game')};
+const notice=t=>{ $('entryStatus').textContent=t;$('lobbyStatus').textContent=t;$('voiceStatus').textContent=t; };
+const myName=()=>($('name').value.trim().slice(0,24));
+const nameOf=id=>members[id]?.name||'Jokalaria';
+const encodeRoom=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
+$('sample').innerHTML=[cards[0],cards[23],cards[49]].map(c=>cardHTML(c,false)).join('');
+$('rules').onclick=()=>$('ruleDialog').showModal();$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();
+$('name').value=localStorage.getItem('mila-name')||'';$('code').value=(new URLSearchParams(location.search).get('kodea')||'').toUpperCase();
+async function connect(){
+ if(!firebaseConfig){notice('Lineako konexioa konfiguratu gabe dago. Tokiko proba erabil dezakezu.');return;}
+ try{
+ const [app,authApi,database]=await Promise.all([import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'),import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'),import('https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js')]);
+ api=database;const a=app.initializeApp(firebaseConfig);auth=authApi.getAuth(a);db=api.getDatabase(a);await authApi.authStateReady?.();const u=auth.currentUser|| (await authApi.signInAnonymously(auth)).user;uid=realUid=u.uid;connected=true;notice('Prest. Sortu partida edo sartu kodea.');$('resume').hidden=!localStorage.getItem('mila-room');
+ }catch(e){notice('Ezin izan da Firebase konektatu: '+e.message);}
+}
+connect();
+async function doCreate(){
+ if(!connected)return notice('Lineako zerbitzua ez dago prest.');const n=myName();if(!n)return notice('Idatzi zure izena.');
+ local=false;uid=realUid;room=encodeRoom();host=uid;localStorage.setItem('mila-name',n);
+ try{await setAt('',{host:uid,created:api.serverTimestamp(),meta:{phase:'lobby'},members:{[uid]:{name:n,joined:Date.now()}}});await enterRoom(room);}catch(e){notice('Ezin izan da partida sortu: '+e.message);}
+}
+async function doJoin(){
+ if(!connected)return notice('Lineako zerbitzua ez dago prest.');const n=myName(),c=$('code').value.trim().toUpperCase();
+ if(!n||!/^[A-Z2-9]{8}$/.test(c))return notice('Idatzi izena eta 8 karaktereko kodea.');
+ local=false;uid=realUid;room=c;$('audioEnable').disabled=audioReady;$('mute').disabled=false;localStorage.setItem('mila-name',n);
+ try{const h=(await api.get(refAt('host'))).val();if(!h)throw Error('Kodea ez da aurkitu.');host=h;
+ const existing=(await api.get(refAt('members/'+uid))).val();
+ if(existing){await enterRoom(c);return;}
+ await setAt('requests/'+uid,{name:n,at:Date.now()});$('roomcode').textContent=c;show('lobby');$('lobbyStatus').textContent='Antolatzailearen baimenaren zain…';$('roster').innerHTML='';$('start').hidden=true;$('requests').innerHTML='';
+ let off=api.onValue(refAt('members/'+uid),x=>{if(x.exists()){off();enterRoom(c).catch(e=>notice(e.message));}},e=>notice(e.message));unsubs.push(off);
+ }catch(e){notice('Ezin izan da sartu: kodea edo partida egiaztatu.');}
+}
+async function enterRoom(c){
+ room=c;$('audioEnable').disabled=audioReady;$('mute').disabled=false;localStorage.setItem('mila-room',c);$('roomcode').textContent=c;$('gamecode').textContent=c;show('lobby');$('lobbyStatus').textContent='Jokalariak noiz sartuko zain…';
+ host=(await api.get(refAt('host'))).val();if(!host)throw Error('Partida ez dago erabilgarri.');
+ listen('host',v=>{if(!v&&room){clean();if($('result').open)$('result').close();localStorage.removeItem('mila-room');show('entry');notice('Antolatzaileak partida amaitu du.');}});
+ listen('members',v=>{members=v||{};renderLobby();render();});
+ listen('public',v=>{if(!v)return;pub=v;if(pub.phase!=='ended'&&$('result').open)$('result').close();if(pub.rev!==rev){selected=null;rev=pub.rev;waiting=false;}show('game');render();});
+ listen('hands/'+uid,v=>{handRev=v?.rev??-1;const ids=arr(v?.cards);hand=hand.filter(x=>ids.includes(x)).concat(ids.filter(x=>!hand.includes(x)));render();});
+ listen('presence',v=>{present=v||{};render();renderLobby();});
+ const presence=refAt('presence/'+uid);unsubs.push(api.onValue(api.ref(db,'.info/connected'),async snap=>{if(snap.val()){try{await api.onDisconnect(presence).remove();await api.onDisconnect(refAt('talking/'+uid)).remove();await api.onDisconnect(refAt('clips/'+uid)).remove();await api.set(presence,true);}catch{}}}));
+ listen('talking',v=>{talks=v||{};updateIndicators();});
+ listen('clips',receiveClips);
+ if(uid===host){
+  listen('requests',v=>renderRequests(v||{}));
+  listen('hostState',v=>{if(v&&!state){state=v;state.deck=arr(state.deck);state.pile=arr(state.pile);state.ids=arr(state.ids);state.active=arr(state.active);state.winners=arr(state.winners);state.hands=state.hands||{};}});
+  listen('moves',v=>{if(v)for(const [id,m] of Object.entries(v))hostQueue=hostQueue.then(()=>handleMove(id,m)).catch(e=>notice(e.message));});
+ }
+}
+function renderLobby(){
+ $('roster').innerHTML=Object.entries(members).map(([id,m])=>'<div class="rosteritem"><span>'+escape(m.name)+(id===host?' · Antolatzailea':'')+'</span><span>'+(present[id]?'●':'○')+'</span></div>').join('');
+ $('start').hidden=uid!==host;$('start').disabled=Object.keys(members).length<2||Object.keys(members).length>4;
+}
+function renderRequests(reqs){
+ $('requests').replaceChildren();for(const [id,r] of Object.entries(reqs)){if(members[id])continue;const row=document.createElement('div');row.className='rosteritem';const t=document.createElement('span');t.textContent=r.name;const b=document.createElement('button');b.textContent='Onartu';b.onclick=async()=>{if(pub||Object.keys(members).length>=4)return notice('Mahaia beteta dago.');b.disabled=true;try{await updateAt({['members/'+id]:{name:String(r.name).slice(0,24),joined:r.at},['requests/'+id]:null});}catch(e){notice(e.message);}};row.append(t,b);$('requests').append(row);}
+}
+async function publish(extra={}){
+ const changes={hostState:state,public:publicState(state),meta:{phase:'game'},...extra};
+ for(const id of state.ids)changes['hands/'+id]={cards:state.hands[id]||[],rev:state.rev};
+ await updateAt(changes);
+}
+async function handleMove(id,m){
+ if(!state||!m||!members[id])return;
+ const latest=(await api.get(refAt('moves/'+id))).val();if(!latest||latest.token!==m.token)return;
+ if(gameMove(state,id,m))await publish({['moves/'+id]:null});
+ else await setAt('moves/'+id,null);
+}
+$('start').onclick=async()=>{if(uid!==host||pub)return;const ids=Object.keys(members).sort((a,b)=>a===host?-1:b===host?1:members[a].joined-members[b].joined);if(ids.length<2||ids.length>4)return;state=beginMatch(ids);try{await publish();}catch(e){notice(e.message);}};
+$('create').onclick=doCreate;$('join').onclick=doJoin;$('resume').onclick=async()=>{try{local=false;uid=realUid;await enterRoom(localStorage.getItem('mila-room'));}catch(e){notice(e.message);}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(room);$('lobbyStatus').textContent='Kodea kopiatuta.';}catch{$('lobbyStatus').textContent='Kopiatu kodea eskuz: '+room;}};
+async function leave(){
+ if(!confirm(local?'Tokiko proba amaitu?':uid===host?'Partida denentzat amaitu eta gela ezabatu?':'Partidatik irten? Gero berriro sar zaitezke.'))return;
+ if(!local&&room){stopVoice();try{if(uid===host)await setAt('',null);else{await setAt('presence/'+uid,null);if(!members[uid])await setAt('requests/'+uid,null);}}catch(e){notice(e.message);}}
+ clean();if($('result').open)$('result').close();localStorage.removeItem('mila-room');show('entry');notice('Prest.');
+}
+$('leave').onclick=leave;$('back').onclick=leave;
+function render(){
+ if(!pub||$('game').hidden)return;
+ const active=arr(pub.active),mine=pub.turn===uid&&pub.phase!=='ended',synced=local||handRev===pub.rev,draw=mine&&synced&&pub.phase==='draw'&&!waiting,can=mine&&synced&&pub.phase==='discard'&&selected!==null&&!waiting&&hand.includes(selected);
+ $('round').textContent=pub.round+'. eskualdia';$('selfname').textContent=nameOf(uid);$('selfscore').textContent=(pub.score?.[uid]??0)+' p.';$('selfbar').parentElement.classList.toggle('active',mine);
+ $('opponents').innerHTML=Object.keys(members).filter(id=>id!==uid).map(id=>'<div class="seat '+(pub.turn===id?'active':'')+'"><div class="playerbar"><strong>'+escape(nameOf(id))+'</strong><span>'+(pub.score?.[id]??0)+' p.</span><span class="mic remote" data-mic="'+escape(id)+'" aria-label="Mikrofonoa">🎙</span>'+(local||present[id]?'':'<span>○</span>')+'</div><div class="hand">'+Array.from({length:pub.counts?.[id]||0},()=>'<div class="card back"></div>').join('')+'</div>'+(!active.includes(id)&&pub.phase!=='ended'?'<p class="meta">Kanporatuta</p>':'')+'</div>').join('');
+ $('hand').innerHTML=hand.map(x=>cardHTML(cards[x],true,selected===x)).join('');
+ $('discard').innerHTML=pub.pile!=null?cardHTML(cards[pub.pile],true):'<button class="card empty" disabled></button>';const d=$('discard').firstElementChild;d.disabled=!draw||pub.pile==null;d.draggable=false;d.onclick=()=>move('pile');
+ $('deck').disabled=!draw||(pub.deckCount===0&&pub.pile==null);$('decklabel').textContent='Pila · '+pub.deckCount;$('throw').disabled=!can;$('close').disabled=!can||analyze(hand.filter(x=>x!==selected).map(x=>cards[x])).cost>5;$('sort').disabled=pub.phase==='ended';$('mic').disabled=local;
+ $('status').textContent=pub.phase==='ended'?'Eskualdia amaitu da.':!active.includes(uid)?'Kanporatuta zaude.':!mine?nameOf(pub.turn)+'(r)en txanda':draw?'Zure txanda. Hartu karta bat.':waiting?'Itxaron…':'Aukeratu karta eta sakatu Baztertu edo Itxi.';
+ updateIndicators();if(pub.phase==='ended'&&pub.result&&resultRev!==pub.rev){resultRev=pub.rev;renderResult();}
+}
+function renderResult(){
+ const r=pub.result,w=arr(pub.winners);$('resultbody').innerHTML='<h2>'+(r.chin?'TXINTXONA!':w.length?'Partida amaitu da':'Eskualdia amaitu da')+'</h2><p>'+escape(nameOf(r.closer))+'(e)k itxi du.'+(w.length?' Irabazlea: '+w.map(x=>escape(nameOf(x))).join(', '):'')+'</p>'+Object.entries(r.players||{}).map(([id,p])=>'<div class="resultline"><strong>'+escape(nameOf(id))+' · '+p.delta+' p. ('+pub.score[id]+' guztira)</strong><div class="hand mini">'+arr(p.groups).map(g=>'<div class="group">'+arr(g).map(c=>cardHTML(cards[c],false)).join('')+'</div>').join('')+ (arr(p.left).length?'<div class="group leftover">'+arr(p.left).map(c=>cardHTML(cards[c],false)).join('')+'</div>':'')+(arr(p.added).length?'<div class="group">'+arr(p.added).map(c=>cardHTML(cards[c],false)).join('')+'</div>':'')+'</div></div>').join('');
+ $('next').hidden=!local&&uid!==host;$('next').textContent=w.length?'Partida berria':'Hurrengo eskualdia';if(!$('result').open)$('result').showModal();
+}
+$('hideResult').onclick=()=>$('result').close();$('round').onclick=()=>{if(pub?.phase==='ended')renderResult();};$('next').onclick=async()=>{if(!local&&uid!==host)return;$('result').close();if(arr(state.winners).length){const oldRev=state.rev;state=beginMatch(state.ids);state.rev=oldRev+1;}else state=beginRound(state);if(local)syncDemo();else await publish();};
+async function move(kind){
+ if(!pub||pub.turn!==uid||waiting||(!local&&handRev!==pub.rev))return;const m={kind,card:selected??-1,rev:pub.rev,token:crypto.randomUUID()};
+ if(local){if(gameMove(state,uid,m)){selected=null;syncDemo();}return;}
+ waiting=true;render();try{await setAt('moves/'+uid,m);}catch(e){notice(e.message);waiting=false;render();}setTimeout(()=>{if(waiting&&rev===m.rev){waiting=false;render();notice('Jokaldia ez da baieztatu. Saiatu berriro.');}},5000);
+}
+$('deck').onclick=()=>move('deck');$('throw').onclick=()=>move('discard');$('close').onclick=()=>move('close');$('sort').onclick=()=>{hand.sort((a,b)=>a-b);selected=null;render();};
+$('hand').onclick=e=>{const target=e.target.closest('[data-id]');if(!target)return;const id=+target.dataset.id;if(selected===id)selected=null;else if(selected!==null&&pub.phase==='draw'){const i=hand.indexOf(selected),j=hand.indexOf(id);hand.splice(j,0,hand.splice(i,1)[0]);}else selected=id;render();};
+let drag=null;$('hand').ondragstart=e=>{const el=e.target.closest('[data-id]');if(el){drag=+el.dataset.id;e.dataTransfer.setData('text/plain',String(drag));}};$('hand').ondragover=e=>e.preventDefault();$('hand').ondrop=e=>{e.preventDefault();const el=e.target.closest('[data-id]');if(el&&drag!==null){const i=hand.indexOf(drag),j=hand.indexOf(+el.dataset.id);if(i>=0&&j>=0)hand.splice(j,0,hand.splice(i,1)[0]);selected=null;render();}drag=null;};
+function syncDemo(){pub=publicState(state);if(state.turn)uid=state.turn;hand=(state.hands[uid]||[]).slice();selected=null;render();}
+$('demo').onclick=()=>{const n=Number(prompt('Zenbat jokalari? (2–4)','4'));if(![2,3,4].includes(n))return;local=true;members=Object.fromEntries(Array.from({length:n},(_,i)=>['demo'+i,{name:'Jokalaria '+(i+1),joined:i}]));host='demo0';uid=host;state=beginMatch(Object.keys(members));$('gamecode').textContent='TOKIKO PROBA';$('audioEnable').disabled=true;$('mute').disabled=true;show('game');syncDemo();};
+function updateIndicators(){for(const el of document.querySelectorAll('[data-mic]'))el.classList.toggle('speaking',!!talks[el.dataset.mic]&&Date.now()-talks[el.dataset.mic]<20000);$('mic').classList.toggle('speaking',recording);}
+async function enableSound(){audioReady=true;$('audioEnable').textContent='🔊 Soinua prest';$('audioEnable').disabled=true;try{const a=new Audio();a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';await a.play();}catch{}playQueue();}
+$('audioEnable').onclick=enableSound;$('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').classList.toggle('muted',muted);if(muted){voiceQueue=[];if(currentAudio)currentAudio.pause();playing=false;}else playQueue();};
+async function startVoice(e){
+ if(local||!room||hold||recording)return;e.preventDefault();hold=true;try{$('mic').setPointerCapture(e.pointerId);}catch{}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){hold=false;return notice('Nabigatzaileak ez du mikrofonoa onartzen.');}
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});if(!hold){stream.getTracks().forEach(t=>t.stop());return notice('Mikrofonoa prest. Sakatu berriro.');}
+  const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x));
+  rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:24000});const chunks=[],codeAtStart=room,owner=uid,mimeAtStart=rec.mimeType||'audio/webm',streamAtStart=stream;
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  rec.onstop=async()=>{streamAtStart.getTracks().forEach(t=>t.stop());if(stream===streamAtStart)stream=null;const blob=new Blob(chunks,{type:mimeAtStart});if(room!==codeAtStart||Date.now()-recordStarted<250||!blob.size)return;if(blob.size>350000)return notice('Audioa handiegia da. Saiatu mezu laburrago batekin.');const reader=new FileReader();reader.onload=async()=>{if(room!==codeAtStart)return;try{const token=crypto.randomUUID();await setAt('clips/'+owner,{token,at:api.serverTimestamp(),data:reader.result});notice('Mezua bidalita.');setTimeout(async()=>{if(room===codeAtStart){try{const v=(await api.get(refAt('clips/'+owner))).val();if(v?.token===token)await setAt('clips/'+owner,null);}catch{}}},60000);}catch(e){notice('Audioa ezin izan da bidali.');}};reader.readAsDataURL(blob);};
+  rec.start();recordStarted=Date.now();recording=true;updateIndicators();notice('Grabazioa… Askatu bidaltzeko.');await setAt('talking/'+uid,api.serverTimestamp());voiceTimeout=setTimeout(stopVoice,15000);
+ }catch(e){hold=false;stopVoice();notice('Mikrofonoa ezin izan da erabili. Eman baimena.');}
+}
+function stopVoice(){hold=false;clearTimeout(voiceTimeout);if(recording){recording=false;try{if(rec?.state==='recording')rec.stop();}catch{}if(room&&!local)setAt('talking/'+uid,null).catch(()=>{});updateIndicators();}else if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
+$('mic').onpointerdown=startVoice;$('mic').onpointerup=stopVoice;$('mic').onpointercancel=stopVoice;$('mic').onlostpointercapture=stopVoice;$('mic').oncontextmenu=e=>e.preventDefault();window.addEventListener('blur',stopVoice);
+function receiveClips(v){for(const [id,c] of Object.entries(v||{})){if(id===uid||lastClips[id]===c.token)continue;lastClips[id]=c.token;if(Date.now()-c.at>30000||muted||!/^data:audio\//.test(c.data))continue;voiceQueue.push(c.data);}playQueue();}
+let currentAudio;
+function playQueue(){if(playing||muted||!voiceQueue.length)return;if(!audioReady){$('playPending').hidden=false;return;}playing=true;const data=voiceQueue[0];currentAudio=new Audio(data);currentAudio.onended=()=>{voiceQueue.shift();playing=false;playQueue();};currentAudio.onerror=()=>{voiceQueue.shift();playing=false;playQueue();};currentAudio.play().catch(()=>{playing=false;$('playPending').hidden=false;});}
+$('playPending').onclick=()=>{$('playPending').hidden=true;audioReady=true;playQueue();};
+setInterval(updateIndicators,1000);
