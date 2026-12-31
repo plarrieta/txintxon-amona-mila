@@ -36,3 +36,34 @@ body.table-mode .game #hand .card {
     width: min(var(--card-width), 28dvh);
   }
 }
+
+/* V06 — Txanda: argiagoa eta urre koloreko distira motela. */
+.game .seat.active,
+.game .self.active {
+  background: linear-gradient(135deg, #397b55, #286647);
+  border-color: #ffe69a;
+  box-shadow: 0 0 0 2px #ffe5a0, 0 0 18px 4px #ffcf6199, inset 0 0 16px #ffe7a04d;
+  animation: turn-glow 1.9s ease-in-out infinite;
+}
+.game .seat.active .playerbar strong,
+.game .self.active .playerbar strong {
+  color: #fffce9;
+  text-shadow: 0 1px 5px #163e26;
+}
+.game .seat.active .playerbar::after,
+.game .self.active .playerbar::after {
+  content: "TXANDA";
+  font: 800 10px/1.1 system-ui, sans-serif;
+  letter-spacing: .06em;
+  color: #253f29;
+  background: #ffe69a;
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+@keyframes turn-glow {
+  0%, 100% { box-shadow: 0 0 0 2px #ffe5a0, 0 0 10px 2px #ffcf6177, inset 0 0 10px #ffe7a033; }
+  50% { box-shadow: 0 0 0 2px #fff3cc, 0 0 24px 5px #ffdc80dd, inset 0 0 24px #ffe7a066; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game .seat.active, .game .self.active { animation: none; }
+}
