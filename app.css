@@ -71,3 +71,70 @@ body.table-mode .game #hand .card {
 /* V09: Amona Milarentzako sarbide zuzena, ukitzeko erraza. */
 .welcome .amona-entry{min-height:84px;font:700 clamp(26px,5vw,36px) Georgia,serif;color:#263c28;background:#f6dfa0;border:2px solid #fff3cc;box-shadow:0 3px 14px #0005;border-radius:12px;touch-action:manipulation;}
 .welcome .amona-entry:hover,.welcome .amona-entry:focus-visible{background:#fff0bf;outline:3px solid #d8c171;outline-offset:2px;}
+
+/* V10 — Txanda oso argia eta ukitzeko botoi handiak. */
+.game .seat.active,
+.game .self.active {
+  background: linear-gradient(135deg,#fff3bf 0%,#f8dc85 60%,#efc85e 100%);
+  border-color: #fff8dc;
+  box-shadow: 0 0 0 3px #fff3b0, 0 0 26px 5px #ffe078bb;
+  animation: turn-glow-strong 2s ease-in-out infinite;
+}
+.game .seat.active .playerbar strong,
+.game .self.active .playerbar strong,
+.game .seat.active .playerbar span:not(.mic),
+.game .self.active .playerbar span:not(.mic) {
+  color: #173c26;
+  text-shadow: none;
+  font-weight: 800;
+}
+.game .seat.active .playerbar::after,
+.game .self.active .playerbar::after {
+  background: #194b2f;
+  color: #fffbe8;
+  font-size: clamp(11px,1.3vw,15px);
+  padding: 5px 9px;
+}
+@keyframes turn-glow-strong {
+  0%,100% {box-shadow:0 0 0 3px #fff3b0,0 0 15px 3px #ffe07899;}
+  50% {box-shadow:0 0 0 4px #fff9df,0 0 30px 6px #ffe078ee;}
+}
+@media (prefers-reduced-motion: reduce) {
+  .game .seat.active,.game .self.active {animation:none;}
+}
+.game .actions,
+body.table-mode .game .actions {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr);
+  width: min(100%,1000px);
+  gap: clamp(5px,1vw,12px);
+  margin: 8px auto 0;
+}
+.game .actions button,
+body.table-mode .game .actions button {
+  min-width: 0;
+  min-height: clamp(48px,8dvh,68px);
+  padding: 8px 4px;
+  font: 800 clamp(16px,2.5vw,25px)/1.1 system-ui,sans-serif;
+  touch-action: manipulation;
+  border-radius: 10px;
+}
+.game .actions #throw:not(:disabled) {
+  background:#15522e;
+  color:#fff;
+  border:2px solid #0b3520;
+  box-shadow:0 2px 6px #102f2455;
+}
+.game .actions button:disabled {
+  opacity: 1;
+  background: #d3d1c3;
+  color: #686557;
+  border-color: #aaa597;
+  box-shadow: none;
+}
+@media (max-width:380px) {
+  .game .actions button,body.table-mode .game .actions button {font-size:14px;}
+}
+@media (orientation:landscape) and (max-height:550px) {
+  .game .actions button,body.table-mode .game .actions button {min-height:44px;padding:5px 4px;}
+}
