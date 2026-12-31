@@ -3,11 +3,13 @@ const $=id=>document.getElementById(id);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arr=x=>Array.isArray(x)?x.filter(v=>v!=null):Object.values(x||{});
 let api,db,auth,uid,realUid,room='',host='',members={},pub=null,hand=[],selected=null,rev=-1,handRev=-1,local=false,state=null,waiting=false,unsubs=[],resultRev=-1,hostQueue=Promise.resolve(),connected=false,present={},talks={},lastClips={},voiceQueue=[],playing=false,muted=false,audioReady=false,stream,rec,recording=false,hold=false,voiceTimeout,recordStarted=0;
+let hostUnsubs=[],hostEpoch=0,starting=false,accepting=false,handingOff=false;
 const refAt=p=>api.ref(db,'rooms/'+room+(p?'/'+p:''));
 const listen=(path,cb)=>unsubs.push(api.onValue(refAt(path),s=>cb(s.val()),e=>notice(e.message)));
 const setAt=(p,v)=>api.set(refAt(p),v);
 const updateAt=v=>api.update(refAt(''),v);
-const clean=()=>{unsubs.forEach(f=>f());unsubs=[];stopVoice();room='';members={};pub=null;hand=[];state=null;host='';selected=null;resultRev=-1;waiting=false;rev=-1;handRev=-1;talks={};present={};voiceQueue=[];lastClips={};if(currentAudio)currentAudio.pause();playing=false;};
+const detachHost=()=>{hostEpoch++;hostUnsubs.forEach(f=>f());hostUnsubs=[];state=null;};
+const clean=()=>{detachHost();starting=false;accepting=false;handingOff=false;unsubs.forEach(f=>f());unsubs=[];stopVoice();room='';members={};pub=null;hand=[];state=null;host='';selected=null;resultRev=-1;waiting=false;rev=-1;handRev=-1;talks={};present={};voiceQueue=[];lastClips={};if(currentAudio)currentAudio.pause();playing=false;};
 const show=id=>{for(const x of ['entry','lobby','game'])$(x).hidden=x!==id;document.body.classList.toggle('playing',id==='game')};
 const notice=t=>{ $('entryStatus').textContent=t;$('lobbyStatus').textContent=t;$('voiceStatus').textContent=t; };
 const myName=()=>($('name').value.trim().slice(0,24));
@@ -24,10 +26,10 @@ async function connect(){
  }catch(e){notice('Ezin izan da Firebase konektatu: '+e.message);}
 }
 connect();
-async function doCreate(){
+async function doCreate(organizerOnly=false){
  if(!connected)return notice('Lineako zerbitzua ez dago prest.');const n=myName();if(!n)return notice('Idatzi zure izena.');
  local=false;uid=realUid;room=encodeRoom();host=uid;localStorage.setItem('mila-name',n);
- try{await setAt('',{host:uid,created:api.serverTimestamp(),meta:{phase:'lobby'},members:{[uid]:{name:n,joined:Date.now()}}});await enterRoom(room);}catch(e){notice('Ezin izan da partida sortu: '+e.message);}
+ try{await setAt('',{host:uid,created:api.serverTimestamp(),meta:{phase:'lobby'},members:{[uid]:{name:n,joined:Date.now(),organizerOnly:organizerOnly}}});await enterRoom(room);}catch(e){notice('Ezin izan da partida sortu: '+e.message);}
 }
 async function doJoin(){
  if(!connected)return notice('Lineako zerbitzua ez dago prest.');const n=myName(),c=$('code').value.trim().toUpperCase();
@@ -43,26 +45,40 @@ async function doJoin(){
 async function enterRoom(c){
  room=c;$('audioEnable').disabled=audioReady;$('mute').disabled=false;localStorage.setItem('mila-room',c);$('roomcode').textContent=c;$('gamecode').textContent=c;show('lobby');$('lobbyStatus').textContent='Jokalariak noiz sartuko zain…';
  host=(await api.get(refAt('host'))).val();if(!host)throw Error('Partida ez dago erabilgarri.');
- listen('host',v=>{if(!v&&room){clean();if($('result').open)$('result').close();localStorage.removeItem('mila-room');show('entry');notice('Antolatzaileak partida amaitu du.');}});
+ listen('host',v=>{
+  if(!v&&room){clean();if($('result').open)$('result').close();localStorage.removeItem('mila-room');show('entry');notice('Antolatzaileak partida amaitu du.');return;}
+  if(v!==host){if(host===uid)detachHost();host=v;} 
+  if(host===uid&&!hostUnsubs.length)attachHost();
+  renderLobby();render();
+ });
  listen('members',v=>{members=v||{};renderLobby();render();});
- listen('public',v=>{if(!v)return;pub=v;if(pub.phase!=='ended'&&$('result').open)$('result').close();if(pub.rev!==rev){selected=null;rev=pub.rev;waiting=false;}show('game');render();});
+ listen('public',v=>{if(!v||handingOff)return;pub=v;if(pub.phase!=='ended'&&$('result').open)$('result').close();if(pub.rev!==rev){selected=null;rev=pub.rev;waiting=false;}show('game');render();});
  listen('hands/'+uid,v=>{handRev=v?.rev??-1;const ids=arr(v?.cards);hand=hand.filter(x=>ids.includes(x)).concat(ids.filter(x=>!hand.includes(x)));render();});
  listen('presence',v=>{present=v||{};render();renderLobby();});
  const presence=refAt('presence/'+uid);unsubs.push(api.onValue(api.ref(db,'.info/connected'),async snap=>{if(snap.val()){try{await api.onDisconnect(presence).remove();await api.onDisconnect(refAt('talking/'+uid)).remove();await api.onDisconnect(refAt('clips/'+uid)).remove();await api.set(presence,true);}catch{}}}));
  listen('talking',v=>{talks=v||{};updateIndicators();});
  listen('clips',receiveClips);
- if(uid===host){
-  listen('requests',v=>renderRequests(v||{}));
-  listen('hostState',v=>{if(v&&!state){state=v;state.deck=arr(state.deck);state.pile=arr(state.pile);state.ids=arr(state.ids);state.active=arr(state.active);state.winners=arr(state.winners);state.hands=state.hands||{};}});
-  listen('moves',v=>{if(v)for(const [id,m] of Object.entries(v))hostQueue=hostQueue.then(()=>handleMove(id,m)).catch(e=>notice(e.message));});
- }
+ if(uid===host&&!hostUnsubs.length)attachHost();
 }
+function attachHost(){
+ const epoch=++hostEpoch,code=room,owner=uid;let movesAttached=false;
+ const valid=()=>epoch===hostEpoch&&code===room&&host===owner;
+ const watch=(path,cb)=>hostUnsubs.push(api.onValue(refAt(path),s=>{if(valid())cb(s.val());},e=>{if(valid())notice(e.message);}));
+ watch('requests',v=>renderRequests(v||{}));
+ // Subscribe to moves only after loading the authoritative handoff/resume state.
+ watch('hostState',v=>{
+  if(v&&!state){state=v;state.deck=arr(state.deck);state.pile=arr(state.pile);state.ids=arr(state.ids);state.active=arr(state.active);state.winners=arr(state.winners);state.hands=state.hands||{};}
+  if(v&&state&&!movesAttached){movesAttached=true;watch('moves',v=>{if(v)for(const [id,m] of Object.entries(v))hostQueue=hostQueue.then(()=>valid()?handleMove(id,m):undefined).catch(e=>{if(valid())notice(e.message);});});}
+ });
+}
+const playingIds=()=>Object.keys(members).filter(id=>!members[id].organizerOnly);
+
 function renderLobby(){
- $('roster').innerHTML=Object.entries(members).map(([id,m])=>'<div class="rosteritem"><span>'+escape(m.name)+(id===host?' · Antolatzailea':'')+'</span><span>'+(present[id]?'●':'○')+'</span></div>').join('');
- $('start').hidden=uid!==host;$('start').disabled=Object.keys(members).length<2||Object.keys(members).length>4;
+ $('roster').innerHTML=Object.entries(members).map(([id,m])=>'<div class="rosteritem"><span>'+escape(m.name)+(m.organizerOnly?' · Antolatzailea (ez du jokatzen)':id===host?' · Antolatzailea':'')+'</span><span>'+(present[id]?'●':'○')+'</span></div>').join('');
+ const ids=playingIds();$('start').hidden=uid!==host;$('start').disabled=starting||ids.length<2||ids.length>4||(members[uid]?.organizerOnly&&!ids.every(id=>present[id]));$('start').textContent=members[uid]?.organizerOnly?'Jokoa hasi eta irten':'Jokoa hasi';
 }
 function renderRequests(reqs){
- $('requests').replaceChildren();for(const [id,r] of Object.entries(reqs)){if(members[id])continue;const row=document.createElement('div');row.className='rosteritem';const t=document.createElement('span');t.textContent=r.name;const b=document.createElement('button');b.textContent='Onartu';b.onclick=async()=>{if(pub||Object.keys(members).length>=4)return notice('Mahaia beteta dago.');b.disabled=true;try{await updateAt({['members/'+id]:{name:String(r.name).slice(0,24),joined:r.at},['requests/'+id]:null});}catch(e){notice(e.message);}};row.append(t,b);$('requests').append(row);}
+ $('requests').replaceChildren();for(const [id,r] of Object.entries(reqs)){if(members[id])continue;const row=document.createElement('div');row.className='rosteritem';const t=document.createElement('span');t.textContent=r.name;const b=document.createElement('button');b.textContent='Onartu';b.onclick=async()=>{if(pub||starting||accepting||playingIds().length>=4)return notice('Mahaia beteta dago edo jokoa hastear dago.');accepting=true;b.disabled=true;try{await updateAt({['members/'+id]:{name:String(r.name).slice(0,24),joined:r.at},['requests/'+id]:null});}catch(e){notice(e.message);b.disabled=false;}finally{accepting=false;}};row.append(t,b);$('requests').append(row);}
 }
 async function publish(extra={}){
  const changes={hostState:state,public:publicState(state),meta:{phase:'game'},...extra};
@@ -70,13 +86,31 @@ async function publish(extra={}){
  await updateAt(changes);
 }
 async function handleMove(id,m){
- if(!state||!m||!members[id])return;
+ if(uid!==host||!state||!m||!members[id])return;
  const latest=(await api.get(refAt('moves/'+id))).val();if(!latest||latest.token!==m.token)return;
  if(gameMove(state,id,m))await publish({['moves/'+id]:null});
  else await setAt('moves/'+id,null);
 }
-$('start').onclick=async()=>{if(uid!==host||pub)return;const ids=Object.keys(members).sort((a,b)=>a===host?-1:b===host?1:members[a].joined-members[b].joined);if(ids.length<2||ids.length>4)return;state=beginMatch(ids);try{await publish();}catch(e){notice(e.message);}};
-$('create').onclick=doCreate;$('join').onclick=doJoin;$('resume').onclick=async()=>{try{local=false;uid=realUid;await enterRoom(localStorage.getItem('mila-room'));}catch(e){notice(e.message);}};
+$('start').onclick=async()=>{
+ if(uid!==host||pub||starting||accepting)return;
+ const ids=playingIds().sort((a,b)=>a===host?-1:b===host?1:members[a].joined-members[b].joined);
+ if(ids.length<2||ids.length>4)return;
+ const organizerOnly=!!members[uid]?.organizerOnly;
+ if(organizerOnly&&!ids.every(id=>present[id]))return notice('Jokalari guztiek konektatuta egon behar dute.');
+ starting=true;handingOff=organizerOnly;renderLobby();const previousHost=uid;
+ try{
+  state=beginMatch(ids);
+  if(organizerOnly){
+   // One atomic update: new host, removal of organiser, and initial game state.
+   // Preserve the room code and transfer control only to an admitted connected player.
+   const successor=ids[0],successorName=nameOf(successor);
+   await publish({host:successor,['members/'+previousHost]:null,['presence/'+previousHost]:null});
+   clean();localStorage.removeItem('mila-room');show('entry');notice('Partida hasi da. '+successorName+' da antolatzaile berria. Lasai irten zaitezke.');
+  }else await publish();
+ }catch(e){handingOff=false;state=null;notice('Ezin izan da partida hasi: '+e.message);if(host===uid&&!hostUnsubs.length)attachHost();}
+ finally{starting=false;renderLobby();}
+};
+$('create').onclick=()=>doCreate(false);$('organize').onclick=()=>doCreate(true);$('join').onclick=doJoin;$('resume').onclick=async()=>{try{local=false;uid=realUid;await enterRoom(localStorage.getItem('mila-room'));}catch(e){notice(e.message);}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(room);$('lobbyStatus').textContent='Kodea kopiatuta.';}catch{$('lobbyStatus').textContent='Kopiatu kodea eskuz: '+room;}};
 async function leave(){
  if(!confirm(local?'Tokiko proba amaitu?':uid===host?'Partida denentzat amaitu eta gela ezabatu?':'Partidatik irten? Gero berriro sar zaitezke.'))return;
@@ -99,7 +133,7 @@ function renderResult(){
  const r=pub.result,w=arr(pub.winners);$('resultbody').innerHTML='<h2>'+(r.chin?'TXINTXONA!':w.length?'Partida amaitu da':'Eskualdia amaitu da')+'</h2><p>'+escape(nameOf(r.closer))+'(e)k itxi du.'+(w.length?' Irabazlea: '+w.map(x=>escape(nameOf(x))).join(', '):'')+'</p>'+Object.entries(r.players||{}).map(([id,p])=>'<div class="resultline"><strong>'+escape(nameOf(id))+' · '+p.delta+' p. ('+pub.score[id]+' guztira)</strong><div class="hand mini">'+arr(p.groups).map(g=>'<div class="group">'+arr(g).map(c=>cardHTML(cards[c],false)).join('')+'</div>').join('')+ (arr(p.left).length?'<div class="group leftover">'+arr(p.left).map(c=>cardHTML(cards[c],false)).join('')+'</div>':'')+(arr(p.added).length?'<div class="group">'+arr(p.added).map(c=>cardHTML(cards[c],false)).join('')+'</div>':'')+'</div></div>').join('');
  $('next').hidden=!local&&uid!==host;$('next').textContent=w.length?'Partida berria':'Hurrengo eskualdia';if(!$('result').open)$('result').showModal();
 }
-$('hideResult').onclick=()=>$('result').close();$('round').onclick=()=>{if(pub?.phase==='ended')renderResult();};$('next').onclick=async()=>{if(!local&&uid!==host)return;$('result').close();if(arr(state.winners).length){const oldRev=state.rev;state=beginMatch(state.ids);state.rev=oldRev+1;}else state=beginRound(state);if(local)syncDemo();else await publish();};
+$('hideResult').onclick=()=>$('result').close();$('round').onclick=()=>{if(pub?.phase==='ended')renderResult();};$('next').onclick=async()=>{if(!state||(!local&&uid!==host))return;$('result').close();if(arr(state.winners).length){const oldRev=state.rev;state=beginMatch(state.ids);state.rev=oldRev+1;}else state=beginRound(state);if(local)syncDemo();else await publish();};
 async function move(kind){
  if(!pub||pub.turn!==uid||waiting||(!local&&handRev!==pub.rev))return;const m={kind,card:selected??-1,rev:pub.rev,token:crypto.randomUUID()};
  if(local){if(gameMove(state,uid,m)){selected=null;syncDemo();}return;}
