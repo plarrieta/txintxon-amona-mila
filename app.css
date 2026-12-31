@@ -67,3 +67,7 @@ body.table-mode .game #hand .card {
 @media (prefers-reduced-motion: reduce) {
   .game .seat.active, .game .self.active { animation: none; }
 }
+
+/* V09: Amona Milarentzako sarbide zuzena, ukitzeko erraza. */
+.welcome .amona-entry{min-height:84px;font:700 clamp(26px,5vw,36px) Georgia,serif;color:#263c28;background:#f6dfa0;border:2px solid #fff3cc;box-shadow:0 3px 14px #0005;border-radius:12px;touch-action:manipulation;}
+.welcome .amona-entry:hover,.welcome .amona-entry:focus-visible{background:#fff0bf;outline:3px solid #d8c171;outline-offset:2px;}
