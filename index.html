@@ -5,6 +5,12 @@
     <div class="deco" id="sample"></div>
     <h2>Nola jokatu nahi duzu?</h2>
     <div class="entry-grid">
+      <section class="entry-choice entry-host" aria-labelledby="host-title">
+        <h3 id="host-title">ANTOLATZAILEA</h3>
+        <label for="hostName">Zure izena</label>
+        <input id="hostName" maxlength="24" autocomplete="nickname" placeholder="Izena">
+        <button id="create" class="primary">Sortu eta jokatu</button>
+      </section>
       <section class="entry-choice entry-players" aria-labelledby="players-title">
         <h3 id="players-title">JOKALARIAK</h3>
         <button id="amona" class="amona-entry" type="button" disabled>Amona Mila</button>
@@ -14,12 +20,6 @@
         <label for="code">Partidaren kodea</label>
         <input id="code" maxlength="4" autocomplete="off" placeholder="1234" inputmode="numeric" pattern="[0-9]{4}">
         <button id="join" class="primary">JOKATU</button><button id="spectate" class="spectate-btn">IKUSLEAK</button><p class="meta spectator-help">Ikusi partida eta hitz egin, kartarik jokatu gabe.</p>
-      </section>
-      <section class="entry-choice entry-host" aria-labelledby="host-title">
-        <h3 id="host-title">ANTOLATZAILEA</h3>
-        <label for="hostName">Zure izena</label>
-        <input id="hostName" maxlength="24" autocomplete="nickname" placeholder="Izena">
-        <button id="create" class="primary">Sortu eta jokatu</button>
       </section>
       <section class="entry-choice entry-solo" aria-labelledby="solo-title">
         <h3 id="solo-title">ORDENAGAILUAREN AURKA</h3>
